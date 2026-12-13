@@ -1,0 +1,31 @@
+import { expect, test } from "@playwright/test";
+
+test("doomsday backdrop animates behind a prominent interactive Kutte and respects reduced motion", async ({ page }) => {
+  await page.goto("/#cafe");
+  const canvas = page.locator(".kutte-renderer canvas");
+  await expect(canvas).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await expect(page.locator(".backdrop")).toHaveAttribute("aria-hidden", "true");
+  await expect(page.locator(".backdrop-map")).toBeVisible();
+  const ring = page.locator(".dial-ring").first();
+  const initial = await ring.evaluate((element) => getComputedStyle(element).opacity);
+  await expect.poll(() => ring.evaluate((element) => getComputedStyle(element).opacity)).not.toBe(initial);
+  expect(await page.locator(".backdrop").evaluate((element) => getComputedStyle(element).pointerEvents)).toBe("none");
+  expect(await page.locator(".kutte-renderer").evaluate((element) => getComputedStyle(element).zIndex)).toBe("1");
+  await canvas.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(canvas).toBeFocused();
+  await expect(page.locator("main button, main a")).toHaveCount(0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await ring.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  expect(await page.locator(".kutte-renderer").evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(canvas).toBeVisible();
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
+  await page.goto("/editor#cafe");
+  await expect(canvas).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.getByRole("button", { name: "✛ Verschieben", exact: true }).click();
+  await expect(page.locator(".scene-stage")).toHaveClass(/is-placing/);
+  expect(await page.locator(".kutte-renderer").evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+});

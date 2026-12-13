@@ -1,0 +1,35 @@
+import { expect, test } from "@playwright/test";
+
+test("fabric deforms without camera motion and stops during placement and reduced motion", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/editor#cafe");
+  const canvas = page.locator(".kutte-renderer canvas");
+  await expect(canvas).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.addStyleTag({ content: ".backdrop { visibility: hidden !important; }" });
+  const stage = page.locator(".scene-stage");
+  await expect(stage).toHaveAttribute("data-cloth-motion", "running");
+  expect(await page.locator(".kutte-renderer").evaluate((element) => getComputedStyle(element).transform)).toBe("none");
+  const initial = await canvas.screenshot();
+  await expect.poll(async () => (await canvas.screenshot()).equals(initial)).toBe(false);
+  await page.getByRole("button", { name: "✛ Verschieben", exact: true }).click();
+  await expect(stage).toHaveAttribute("data-cloth-motion", "paused");
+  const placing = await canvas.screenshot();
+  await page.waitForTimeout(400);
+  expect((await canvas.screenshot()).equals(placing)).toBe(true);
+  await page.getByRole("button", { name: "↻ Drehen", exact: true }).click();
+  await expect(stage).toHaveAttribute("data-cloth-motion", "running");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(stage).toHaveAttribute("data-cloth-motion", "reduced");
+  const reduced = await canvas.screenshot();
+  await page.waitForTimeout(400);
+  expect((await canvas.screenshot()).equals(reduced)).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await canvas.scrollIntoViewIfNeeded();
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect(stage).toHaveAttribute("data-cloth-motion", "running");
+  const mobile = await canvas.screenshot();
+  await expect.poll(async () => (await canvas.screenshot()).equals(mobile)).toBe(false);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(page.locator("main [role=alert]")).toHaveCount(0);
+});
