@@ -29,7 +29,18 @@ export default function KutteApp({ editor = false }: { editor?: boolean }) {
 
 function Viewer({ design, sourceHash }: { design: Design; sourceHash: string }) {
   const { error } = useDesignUrl(design, sourceHash);
-  return <main className="viewer" aria-label="Geteilte Kutte"><KutteScene design={design} />{error && <p className="notice" role="alert">{error}</p>}</main>;
+  const [imageErrors, setImageErrors] = useState<{ id: string; source: string }[]>([]);
+  const reportImageError = useCallback((id: string, source: string) => {
+    setImageErrors((previous) => previous.some((entry) => entry.id === id && entry.source === source) ? previous : [...previous, { id, source }]);
+  }, []);
+  const reportImageLoad = useCallback((id: string, source: string) => {
+    setImageErrors((previous) => previous.filter((entry) => entry.id !== id || entry.source !== source));
+  }, []);
+  const visibleImageErrors = imageErrors.filter((entry) => design.items.some((item) => item.kind === "patch" && item.id === entry.id && !item.shape && item.image && imageUrl(item.image) === entry.source));
+  return <main className="viewer" aria-label="Geteilte Kutte"><KutteScene design={design} onImageError={reportImageError} onImageLoad={reportImageLoad} />
+    {visibleImageErrors.length > 0 && <p className="notice" role="status">{visibleImageErrors.length} Bild(er) nicht verfügbar. Beschriftung bleibt sichtbar.</p>}
+    {error && <p className="notice" role="alert">{error}</p>}
+  </main>;
 }
 
 type PopupName = "patch" | "deco" | "help" | "share" | "seed" | "edit";
@@ -343,10 +354,10 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
         </>}
         {popup === "deco" && <div className="extras-picker">{EXTRA_TYPES.map((kind) => <button key={kind} onClick={() => add(kind)}><span aria-hidden="true">{EXTRA_ICONS[kind]}</span>{ITEM_NAMES[kind]}</button>)}</div>}
         {popup === "help" && <div className="help-content">
-          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text, Katalogmotiv oder einen eigenen Patch und passt Größe oder Lage an, wenn das neue Motiv sonst über den Stoff ragt. Bei einem sichtbaren eigenen Bild bleibt die Beschriftung im Hintergrund; das Feld „Motiv“ erscheint wieder, wenn das Bild fehlt. „＋ Patch“ bietet die eigenen Motive, die Katalogsuche und freien Text. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. „Drehen“ schaltet zurück zur Rotation. Der Größenregler endet an der größten Größe, die an der aktuellen Stelle noch auf den Stoff passt.</p>
+          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text, Katalogmotiv oder einen eigenen Patch und passt Größe oder Lage an, wenn das neue Motiv sonst über den Stoff ragt. Bei einem sichtbaren eigenen Bild bleibt die Beschriftung im Hintergrund; das Feld „Motiv“ erscheint wieder, wenn das Bild fehlt. „＋ Patch“ bietet die eigenen Motive{process.env.NEXT_PUBLIC_KUTTE_STATIC !== "1" ? ", die Katalogsuche" : ""} und freien Text. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. Im Verschiebemodus drehen die Pfeiltasten die Kutte nicht. „Drehen“ schaltet zurück zur Rotation. Der Größenregler endet an der größten Größe, die an der aktuellen Stelle noch auf den Stoff passt.</p>
           <h3>Charakter</h3><p>Die Formen ⌒ und ⌣ machen aus einem Patch einen Schriftzug: oben deine Crew, unten deine Zone. „Spuren“ zeigt, was deine Kutte im Ödland erlebt hat. ⚄ würfelt einen ganzen Charakter.</p>
           <h3>Teilen</h3><p>Jede gültige Änderung steckt sofort im Hex-Code deiner URL. Kopiere die Adresse oder nutze „Teilen“. Kein Konto, keine Datenbank. Ein bereits kopierter Link bleibt sein eigener Stand; spätere Änderungen erzeugen einen neuen Code. „Bild speichern“ lädt deine Kutte als PNG.</p>
-          <h3>Tasten</h3><p>Strg+Z rückgängig · Strg+Umschalt+Z wiederholen · Entf entfernt das gewählte Objekt, außer der Fokus liegt auf einem Regler, einer Liste oder einem Eingabefeld · Esc hebt die Auswahl auf · Pfeiltasten drehen die Kutte.</p>
+          <h3>Tasten</h3><p>Strg+Z rückgängig · Strg+Umschalt+Z wiederholen · Entf entfernt das gewählte Objekt, außer der Fokus liegt auf einem Regler, einer Liste oder einem Eingabefeld · Esc hebt die Auswahl auf · Pfeiltasten drehen die Kutte, außer im Verschiebemodus.</p>
           <h3>Grenzen</h3><p>{patchCount}/{MAX_PATCHES} Patches · {extraCount}/{MAX_EXTRAS} Extras. Maximal 8.192 Hex-Zeichen. Der Rücken-Hauptpatch bleibt mittig.</p>
           <button onClick={() => open("seed")}>Neue Kutte</button>
           <Link href="/credits">Quellen & Datenschutz</Link>

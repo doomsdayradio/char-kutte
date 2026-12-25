@@ -6,6 +6,7 @@ import { Component, useEffect, useEffectEvent, useMemo, useRef, useState, type R
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { designWear, imageUrl, surfacePoint, type Design, type Item, type Patch, type PatchShape, type Side } from "@/lib/design";
+import { fallbackCaptionCenter } from "@/lib/patch-caption";
 import { grain, LOCAL_PATCH_RATIO, markDistance, PATCH_RATIO, patchEdge, patchPoint, ROCKER_RATIO, stitchLayout, textilePixels, wearMarks, wearPixels, weathering, type WearMark } from "@/lib/textile";
 import { garmentMesh, garmentThreads, surfaceTheta } from "@/lib/garment";
 import { checksum } from "@/lib/seed";
@@ -186,7 +187,8 @@ function patchTexture(patch: Pick<Patch, "id" | "label" | "color" | "shape">, we
     if (line) lines.push(line);
     const fontSize = Math.min(49, 170 / lines.length);
     ctx.font = `bold ${fontSize}px Georgia, serif`;
-    lines.forEach((text, i) => ctx.fillText(text, 256, 150 + (i - (lines.length - 1) / 2) * (fontSize + 6), 440));
+    const captionY = fallbackCaptionCenter(cover);
+    lines.forEach((text, i) => ctx.fillText(text, 256, captionY + (i - (lines.length - 1) / 2) * (fontSize + 6), 440));
   }
   if (wear >= 2) {
     const rough = wear >= 3;
@@ -322,7 +324,10 @@ function PatchMesh({ patch, selected, wear, onImageError, onImageLoad }: { patch
   }, [id, source, onImageError, onImageLoad]);
   const image = loaded && loaded.source === source ? loaded.image : undefined;
   const patchWear = wear >= 2 ? wear : 1;
-  const texture = useMemo(() => patchTexture({ id, label, color, shape }, patchWear, image, cover), [id, label, color, shape, patchWear, image, cover]);
+  const drawnCover = Boolean(cover && image);
+  const textureLabel = drawnCover ? "" : label;
+  const textureColor = drawnCover ? "#e6d5a4" : color;
+  const texture = useMemo(() => patchTexture({ id, label: textureLabel, color: textureColor, shape }, patchWear, image, cover), [id, textureLabel, textureColor, shape, patchWear, image, cover]);
   const salt = useMemo(() => saltOf(id), [id]);
   const turn = patch.rotation * Math.PI / 180;
   const geometry = useMemo(() => patchGeometry({ scale, salt, turn, shape, local: cover }), [scale, salt, turn, shape, cover]);
@@ -340,7 +345,7 @@ function PatchMesh({ patch, selected, wear, onImageError, onImageLoad }: { patch
       </mesh>
       <PatchStitches scale={scale} salt={salt} turn={turn} shape={shape} local={cover} color={color} />
       <PatchFibers scale={scale} salt={salt} turn={turn} shape={shape} local={cover} />
-      {selected && <lineSegments geometry={outline} position={[0, 0, 0.008]} raycast={ignoreRaycast}><lineBasicMaterial color="#f0c887" /></lineSegments>}
+      {selected && <lineSegments name="selection-outline" geometry={outline} position={[0, 0, 0.008]} raycast={ignoreRaycast}><lineBasicMaterial color="#f0c887" /></lineSegments>}
     </group>
   );
 }
@@ -569,6 +574,7 @@ function Controls({ side, placing }: Pick<Props, "side" | "placing">) {
     const keydown = (event: KeyboardEvent) => {
       if (!controls.current || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
       event.preventDefault();
+      if (placing) return;
       const control = controls.current;
       if (event.key === "ArrowLeft" || event.key === "ArrowRight") control.setAzimuthalAngle(control.getAzimuthalAngle() + (event.key === "ArrowLeft" ? 0.18 : -0.18));
       else control.setPolarAngle(THREE.MathUtils.clamp(control.getPolarAngle() + (event.key === "ArrowUp" ? -0.1 : 0.1), 0.7, 2.2));
@@ -579,7 +585,7 @@ function Controls({ side, placing }: Pick<Props, "side" | "placing">) {
     gl.domElement.setAttribute("aria-label", "Dreidimensionale Kutte. Mit Ziehen oder den Pfeiltasten rundum drehen.");
     gl.domElement.addEventListener("keydown", keydown);
     return () => gl.domElement.removeEventListener("keydown", keydown);
-  }, [gl, invalidate]);
+  }, [gl, invalidate, placing]);
   return <OrbitControls ref={controls} enableRotate={!placing} enablePan={false} enableZoom={!placing} minDistance={4.2} maxDistance={8} minPolarAngle={0.7} maxPolarAngle={2.2} rotateSpeed={0.65} enableDamping dampingFactor={0.12} />;
 }
 

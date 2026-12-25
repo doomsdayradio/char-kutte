@@ -30,6 +30,9 @@ test("minimal editor reveals help and editing tools on demand with keyboard-safe
   await page.getByRole("button", { name: "Popup schließen" }).click();
   await expect(page.getByRole("button", { name: "DEINE KUTTE TEILEN" })).toBeFocused();
   await page.setViewportSize({ width: 390, height: 844 });
+  const helpIcon = (await page.getByRole("button", { name: "Hilfe öffnen" }).boundingBox())!;
+  expect(helpIcon.width).toBeGreaterThanOrEqual(44);
+  expect(helpIcon.height).toBeGreaterThanOrEqual(44);
   await page.getByRole("button", { name: "Deko hinzufügen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Deko", exact: true })).toBeVisible();
   const box = (await page.getByRole("dialog").boundingBox())!;
