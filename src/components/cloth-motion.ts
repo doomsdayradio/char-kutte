@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type RefObje
 import { useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { Cloth } from "@/lib/cloth";
+import { clothBindingKey } from "@/lib/cloth-binding";
 import type { Design } from "@/lib/design";
 
 function subscribeMotion(callback: () => void) {
@@ -31,6 +32,7 @@ export function useClothMotion(group: RefObject<THREE.Group | null>, design: Des
   const { gl, invalidate } = useThree();
   const cloth = useMemo(() => new Cloth(design.material === "leather"), [design.material]);
   const animated = !placing && !reduced && design.items.length <= 48;
+  const binding = useMemo(() => clothBindingKey(design, selected), [design, selected]);
   useLayoutEffect(() => {
     const root = group.current;
     if (!root) return;
@@ -114,6 +116,6 @@ export function useClothMotion(group: RefObject<THREE.Group | null>, design: Des
         if (!instance) { geometry.computeBoundingSphere(); if (geometry.getAttribute("normal")) geometry.computeVertexNormals(); }
       }
     };
-  }, [group, design, selected, cloth, placing, animated, gl, invalidate]);
+  }, [group, binding, cloth, placing, animated, gl, invalidate]);
   useEffect(() => { if (!animated) cloth.reset(); }, [animated, cloth]);
 }

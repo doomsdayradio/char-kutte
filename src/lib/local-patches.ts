@@ -15,3 +15,7 @@ export const LOCAL_PATCHES: readonly { id: LocalPatchId; label: string }[] = [
 export function localPatchUrl(id: LocalPatchId): string {
   return `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/patches/${id}.webp`;
 }
+
+export function localPatchThumbUrl(id: LocalPatchId): string {
+  return `${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/patches/thumbs/${id}.webp`;
+}

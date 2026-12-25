@@ -321,7 +321,8 @@ function PatchMesh({ patch, selected, wear, onImageError, onImageLoad }: { patch
     return () => { active = false; image.onload = image.onerror = null; };
   }, [id, source, onImageError, onImageLoad]);
   const image = loaded && loaded.source === source ? loaded.image : undefined;
-  const texture = useMemo(() => patchTexture({ id, label, color, shape }, wear, image, cover), [id, label, color, shape, wear, image, cover]);
+  const patchWear = wear >= 2 ? wear : 1;
+  const texture = useMemo(() => patchTexture({ id, label, color, shape }, patchWear, image, cover), [id, label, color, shape, patchWear, image, cover]);
   const salt = useMemo(() => saltOf(id), [id]);
   const turn = patch.rotation * Math.PI / 180;
   const geometry = useMemo(() => patchGeometry({ scale, salt, turn, shape, local: cover }), [scale, salt, turn, shape, cover]);

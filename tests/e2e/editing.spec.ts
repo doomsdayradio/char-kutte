@@ -123,6 +123,7 @@ test("own patch art is stored as a version 4 local image", async ({ page }) => {
   await expect(page.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
   await page.getByRole("button", { name: "Patch hinzufügen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Patch", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Eigene Patches", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "ASTRO", exact: true }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect.poll(() => decodeDesign(new URL(page.url()).hash.slice(1))).toMatchObject({
@@ -130,6 +131,70 @@ test("own patch art is stored as a version 4 local image", async ({ page }) => {
     items: [{ kind: "patch", label: "ASTRO", image: { provider: "local", id: "astro" } }],
   });
   await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Patch-Motiv" })).toHaveCount(0);
+});
+
+test("replacing a top seed patch with local art refits it onto the vest", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto("/editor#cafe");
+  await expect(page.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.locator("#item-select").selectOption("seed-front-0--1");
+  const before = decodeDesign(new URL(page.url()).hash.slice(1)).items.find((item) => item.id === "seed-front-0--1")!;
+  await page.getByRole("button", { name: "Motiv ändern", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Eigene Patches", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "ASTRO", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => {
+    const patch = decodeDesign(new URL(page.url()).hash.slice(1)).items.find((item) => item.id === "seed-front-0--1");
+    return patch?.kind === "patch" ? patch.image : undefined;
+  }).toEqual({ provider: "local", id: "astro" });
+  const replaced = decodeDesign(new URL(page.url()).hash.slice(1)).items.find((item) => item.id === "seed-front-0--1")!;
+  expect(replaced.kind).toBe("patch");
+  if (replaced.kind === "patch") {
+    expect(replaced.scale).toBeLessThan(before.scale);
+    expect(replaced.rotation).toBe(before.rotation);
+  }
+  await expect(page.getByRole("textbox", { name: "Patch-Motiv" })).toHaveCount(0);
+  expect(Number(await page.getByRole("slider", { name: "Größe", exact: true }).getAttribute("max"))).toBeLessThan(0.85);
+});
+
+test("a shared local motif reopens with the same image", async ({ page, context }) => {
+  test.setTimeout(180000);
+  await page.goto("/editor");
+  await expect(page.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.getByRole("button", { name: "Patch hinzufügen", exact: true }).click();
+  await page.getByRole("button", { name: "ASTRO", exact: true }).click();
+  await expect.poll(() => decodeDesign(new URL(page.url()).hash.slice(1)).items).toHaveLength(1);
+  await page.getByRole("button", { name: /DEINE KUTTE TEILEN/ }).click();
+  const url = await page.getByLabel("Dein unveränderlicher Link").inputValue();
+  expect(decodeDesign(new URL(url).hash.slice(1)).items[0]).toMatchObject({ kind: "patch", label: "ASTRO", image: { provider: "local", id: "astro" } });
+  const visitor = await context.newPage();
+  await visitor.emulateMedia({ reducedMotion: "reduce" });
+  await visitor.goto(url);
+  await expect(visitor.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await expect(visitor.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
+  expect(decodeDesign(new URL(visitor.url()).hash.slice(1)).items[0]).toMatchObject({ image: { provider: "local", id: "astro" } });
+  await visitor.goto(`/editor#${new URL(url).hash.slice(1)}`);
+  await expect(visitor.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await visitor.locator("#item-select").selectOption({ index: 1 });
+  await expect(visitor.getByRole("textbox", { name: "Patch-Motiv" })).toHaveCount(0);
+  await expect(visitor.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
+});
+
+test("a missing local patch image keeps the caption and reports the failure", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.route("**/patches/astro.webp", (route) => route.abort());
+  await page.goto("/editor");
+  await expect(page.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.getByRole("button", { name: "Patch hinzufügen", exact: true }).click();
+  await page.getByRole("button", { name: "ASTRO", exact: true }).click();
+  await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Patch-Motiv" })).toHaveValue("ASTRO");
+  await page.getByRole("button", { name: "Motiv ändern", exact: true }).click();
+  await page.getByLabel("Oder deine eigenen Worte").fill("OHNE BILD");
+  await page.getByRole("button", { name: "Patch-Motiv speichern" }).click();
+  await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Patch-Motiv" })).toHaveValue("OHNE BILD");
 });
 
 test("new Kutten start empty and remain empty after reset, reload and sharing", async ({ page }) => {
