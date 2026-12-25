@@ -2,9 +2,11 @@
 
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { decodeDesign, encodeDesign } from "@/lib/codec";
-import { designSchema, designWear, duplicateItem, EXTRA_ICONS, EXTRA_TYPES, isRocker, ITEM_NAMES, MAX_EXTRAS, MAX_PATCHES, promoteMainPatch, upgradeDesign, validItemUpdate, WEAR_NAMES, withShape, type Design, type Item, type PatchShape, type Side } from "@/lib/design";
+import { designSchema, designWear, duplicateItem, EXTRA_ICONS, EXTRA_TYPES, imageUrl, isRocker, ITEM_NAMES, MAX_EXTRAS, MAX_PATCHES, promoteMainPatch, upgradeDesign, validItemUpdate, WEAR_NAMES, withShape, type Design, type Item, type PatchShape, type Side } from "@/lib/design";
+import { LOCAL_PATCHES, localPatchUrl } from "@/lib/local-patches";
 import type { CatalogItem } from "@/lib/catalog";
 import { emptyDesign, randomSeed, rollDesign } from "@/lib/seed";
 import CatalogSearch from "./catalog-search";
@@ -62,6 +64,10 @@ function isTextEntry(target: EventTarget | null) {
   return target instanceof HTMLElement && target.isContentEditable;
 }
 
+function isFormControl(target: EventTarget | null) {
+  return target instanceof HTMLElement && Boolean(target.closest("input, select, textarea"));
+}
+
 function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }) {
   const { persist, error: urlError } = useDesignUrl(initial, sourceHash);
   const [design, setDesign] = useState(initial);
@@ -73,7 +79,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
   const [notice, setNotice] = useState("");
   const [shareUrl, setShareUrl] = useState("");
   const [label, setLabel] = useState("");
-  const [imageErrors, setImageErrors] = useState<string[]>([]);
+  const [imageErrors, setImageErrors] = useState<{ id: string; source: string }[]>([]);
   const [popup, setPopup] = useState<PopupName | null>(null);
   const [patchTarget, setPatchTarget] = useState<string | null>(null);
   const [motifDraft, setMotifDraft] = useState<{ id: string; value: string } | null>(null);
@@ -81,6 +87,8 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
   const designKey = useMemo(() => canonical(design), [design]);
   const selected = design.items.find((item) => item.id === selectedId);
   const patchCount = design.items.filter((item) => item.kind === "patch").length;
+  const motifTarget = patchTarget ? design.items.find((item) => item.id === patchTarget) : undefined;
+  const motifIsRocker = motifTarget?.kind === "patch" && motifTarget.shape !== undefined;
   const extraCount = design.items.length - patchCount;
   const wear = designWear(design);
   const replaceItem = (next: Item): Design => ({ ...design, items: design.items.map((item) => item.id === next.id ? next : item) });
@@ -133,7 +141,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
     if (popup || event.altKey || isTextEntry(event.target)) return;
     if (!event.ctrlKey && !event.metaKey) {
       if (event.key === "Escape" && selected) { event.preventDefault(); setSelectedId(undefined); setPlacing(false); setMotifDraft(null); }
-      else if ((event.key === "Delete" || event.key === "Backspace") && selected) { event.preventDefault(); removeSelected(); }
+      else if ((event.key === "Delete" || event.key === "Backspace") && selected && !isFormControl(event.target)) { event.preventDefault(); removeSelected(); }
       return;
     }
     const key = event.key.toLowerCase();
@@ -195,8 +203,11 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
     if (item) setSide(item.side);
   };
   const changeSide = (value: Side) => { setSide(value); setPlacing(false); setSelectedId(undefined); };
-  const reportImageError = useCallback((id: string) => {
-    setImageErrors((previous) => previous.includes(id) ? previous : [...previous, id]);
+  const reportImageError = useCallback((id: string, source: string) => {
+    setImageErrors((previous) => previous.some((entry) => entry.id === id && entry.source === source) ? previous : [...previous, { id, source }]);
+  }, []);
+  const reportImageLoad = useCallback((id: string, source: string) => {
+    setImageErrors((previous) => previous.filter((entry) => entry.id !== id || entry.source !== source));
   }, []);
   const saveImage = (blob: Blob | null) => {
     setCapturing(false);
@@ -222,7 +233,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
       setNotice("Link kopiert.");
     } catch { setNotice("Automatisches Kopieren nicht möglich. Bitte kopiere den Link manuell."); }
   };
-  const visibleImageErrors = imageErrors.filter((id) => design.items.some((item) => item.id === id));
+  const visibleImageErrors = imageErrors.filter((entry) => design.items.some((item) => item.kind === "patch" && item.id === entry.id && !item.shape && item.image && imageUrl(item.image) === entry.source));
   const pendingMotif = motifDraft && design.items.some((item) => item.id === motifDraft.id && item.kind === "patch" && item.label !== motifDraft.value.trim());
   const feedback = notice || urlError || (pendingMotif ? "Das Motiv ist noch nicht gespeichert. Ergänze oder kürze die Beschriftung." : "");
   const main = selected?.kind === "patch" && selected.main === true;
@@ -272,7 +283,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
             select(id); if (window.matchMedia("(max-width: 700px)").matches) setPopup("edit");
           }}
             onPlace={(x, y) => { if (selected) update({ x: main ? 0 : Number(x.toFixed(3)), y: Number(y.toFixed(3)) }, `place:${selected.id}`); }}
-            onImageError={reportImageError} onCapture={capturing ? saveImage : undefined} />
+            onImageError={reportImageError} onImageLoad={reportImageLoad} onCapture={capturing ? saveImage : undefined} />
         </div>
         <div className="scene-toolbar">
           <div className="segmented"><button aria-pressed={side === "front"} onClick={() => changeSide("front")}>Vorne</button><button aria-pressed={side === "back"} onClick={() => changeSide("back")}>Hinten</button></div>
@@ -305,6 +316,14 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
       {popup && <Popup title={popup === "patch" && patchTarget ? "Motiv ändern" : popupTitles[popup]} onClose={() => setPopup(null)}>
         {popup === "edit" && settings}
         {popup === "patch" && <>
+          {!motifIsRocker && <div className="local-patches" aria-label="Eigene Patches">
+            {LOCAL_PATCHES.map((patch) => (
+              <button key={patch.id} type="button" aria-label={patch.label} onClick={() => add("patch", { id: patch.id, category: "band", title: patch.label, detail: "Eigener Patch", image: { provider: "local", id: patch.id } })}>
+                <Image src={localPatchUrl(patch.id)} alt="" width={120} height={120} unoptimized />
+                <span>{patch.label}</span>
+              </button>
+            ))}
+          </div>}
           {process.env.NEXT_PUBLIC_KUTTE_STATIC !== "1" && <CatalogSearch onAdd={(item) => add("patch", item)} />}
           <form className="text-patch-form" onSubmit={(event) => { event.preventDefault(); if (!label.trim()) { setNotice("Bitte gib einen Patch-Text ein."); return; } add("patch"); }}>
             <label htmlFor="patch-label" className="sr-only">Oder deine eigenen Worte</label>
@@ -313,10 +332,10 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
         </>}
         {popup === "deco" && <div className="extras-picker">{EXTRA_TYPES.map((kind) => <button key={kind} onClick={() => add(kind)}><span aria-hidden="true">{EXTRA_ICONS[kind]}</span>{ITEM_NAMES[kind]}</button>)}</div>}
         {popup === "help" && <div className="help-content">
-          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text oder Katalogmotiv. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. „Drehen“ schaltet zurück zur Rotation. Regler ändern Größe und Drehung.</p>
+          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text, Katalogmotiv oder einen eigenen Patch. „＋ Patch“ bietet die eigenen Motive, die Katalogsuche und freien Text. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. „Drehen“ schaltet zurück zur Rotation. Regler ändern Größe und Drehung.</p>
           <h3>Charakter</h3><p>Die Formen ⌒ und ⌣ machen aus einem Patch einen Schriftzug: oben deine Crew, unten deine Zone. „Spuren“ zeigt, was deine Kutte im Ödland erlebt hat. ⚄ würfelt einen ganzen Charakter.</p>
           <h3>Teilen</h3><p>Jede gültige Änderung steckt sofort im Hex-Code deiner URL. Kopiere die Adresse oder nutze „Teilen“. Kein Konto, keine Datenbank. Ein bereits kopierter Link bleibt sein eigener Stand; spätere Änderungen erzeugen einen neuen Code. „Bild speichern“ lädt deine Kutte als PNG.</p>
-          <h3>Tasten</h3><p>Strg+Z rückgängig · Strg+Umschalt+Z wiederholen · Entf entfernt das gewählte Objekt · Esc hebt die Auswahl auf · Pfeiltasten drehen die Kutte.</p>
+          <h3>Tasten</h3><p>Strg+Z rückgängig · Strg+Umschalt+Z wiederholen · Entf entfernt das gewählte Objekt, außer der Fokus liegt auf einem Regler, einer Liste oder einem Eingabefeld · Esc hebt die Auswahl auf · Pfeiltasten drehen die Kutte.</p>
           <h3>Grenzen</h3><p>{patchCount}/{MAX_PATCHES} Patches · {extraCount}/{MAX_EXTRAS} Extras. Maximal 8.192 Hex-Zeichen. Der Rücken-Hauptpatch bleibt mittig.</p>
           <button onClick={() => open("seed")}>Neue Kutte</button>
           <Link href="/credits">Quellen & Datenschutz</Link>

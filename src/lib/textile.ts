@@ -49,6 +49,7 @@ export function textilePixels(size: number, denim: boolean) {
 }
 
 export const PATCH_RATIO = 0.62;
+export const LOCAL_PATCH_RATIO = 1;
 export const ROCKER_RATIO = 0.2;
 export const ROCKER_SAG = 0.12;
 

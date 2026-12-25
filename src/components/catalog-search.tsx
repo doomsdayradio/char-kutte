@@ -19,9 +19,13 @@ export default function CatalogSearch({ onAdd }: { onAdd: (item: CatalogItem) =>
         let response = await fetch(url, { signal: controller.signal });
         // MusicBrainz and the server-side throttle fail briefly now and then; one quiet retry hides most of it.
         if ([429, 502, 503].includes(response.status)) {
-          await new Promise((resolve) => setTimeout(resolve, 1500));
-          if (controller.signal.aborted) return;
-          response = await fetch(url, { signal: controller.signal });
+          const preview: unknown = await response.clone().json().catch(() => null);
+          const configError = response.status === 503 && typeof preview === "object" && preview !== null && "error" in preview && typeof preview.error === "string" && preview.error.includes("nicht konfiguriert");
+          if (!configError) {
+            await new Promise((resolve) => setTimeout(resolve, 1500));
+            if (controller.signal.aborted) return;
+            response = await fetch(url, { signal: controller.signal });
+          }
         }
         const data: unknown = await response.json();
         if (!response.ok) {

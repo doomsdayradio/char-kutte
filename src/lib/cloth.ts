@@ -149,25 +149,44 @@ export class Cloth {
     }
   }
 
+  private locate(theta: number, y: number) {
+    const u = (theta + Math.PI) / (Math.PI * 2) * this.columns;
+    const v = Math.max(0, Math.min(this.rows, (y + 1.55) / 3.1 * this.rows));
+    const column = Math.min(this.columns - 1, Math.floor(u));
+    const row = Math.min(this.rows - 1, Math.floor(v));
+    return { column, row, fx: u - column, fy: v - row };
+  }
+
+  private interpolate(buffer: Float32Array, column: number, row: number, fx: number, fy: number, axis: number) {
+    const a = (row * (this.columns + 1) + column) * 3;
+    const b = a + (this.columns + 1) * 3;
+    const v00 = buffer[a + axis];
+    const v10 = buffer[a + 3 + axis];
+    const v01 = buffer[b + axis];
+    const v11 = buffer[b + 3 + axis];
+    return (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+  }
+
+  private distanceToBase(spot: { column: number; row: number; fx: number; fy: number }, x: number, y: number, z: number) {
+    const bx = this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 0);
+    const by = this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 1);
+    const bz = this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 2);
+    return (bx - x) ** 2 + (by - y) ** 2 + (bz - z) ** 2;
+  }
+
   sample(x: number, y: number, z: number, out: Point) {
     const radius = 1.13 + 0.08 * Math.sin(Math.max(0, Math.min(1, (y + 1.55) / 3.1)) * Math.PI);
     const angle = Math.asin(Math.max(-1, Math.min(1, x / radius)));
-    let theta = z >= 0 ? angle : Math.PI - angle;
-    if (theta > Math.PI) theta -= Math.PI * 2;
-    const u = (theta + Math.PI) / (Math.PI * 2) * this.columns;
-    const v = Math.max(0, Math.min(this.rows, (y + 1.55) / 3.1 * this.rows));
-    const column = Math.min(this.columns - 1, Math.floor(u)); const row = Math.min(this.rows - 1, Math.floor(v));
-    const fx = u - column; const fy = v - row;
-    const a = (row * (this.columns + 1) + column) * 3;
-    const b = a + (this.columns + 1) * 3;
-    for (let axis = 0; axis < 3; axis++) {
-      const d00 = this.positions[a + axis] - this.base[a + axis];
-      const d10 = this.positions[a + 3 + axis] - this.base[a + 3 + axis];
-      const d01 = this.positions[b + axis] - this.base[b + axis];
-      const d11 = this.positions[b + 3 + axis] - this.base[b + 3 + axis];
-      const value = (d00 * (1 - fx) + d10 * fx) * (1 - fy) + (d01 * (1 - fx) + d11 * fx) * fy;
-      if (axis === 0) out.x = value; else if (axis === 1) out.y = value; else out.z = value;
-    }
+    let backTheta = Math.PI - angle;
+    if (backTheta > Math.PI) backTheta -= Math.PI * 2;
+    const front = this.locate(angle, y);
+    const back = this.locate(backTheta, y);
+    // Side vertices sit near z = 0; after motion their current z can cross the midline.
+    // The nearer rest surface keeps a drifted point on its original side.
+    const spot = this.distanceToBase(front, x, y, z) <= this.distanceToBase(back, x, y, z) ? front : back;
+    out.x = this.interpolate(this.positions, spot.column, spot.row, spot.fx, spot.fy, 0) - this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 0);
+    out.y = this.interpolate(this.positions, spot.column, spot.row, spot.fx, spot.fy, 1) - this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 1);
+    out.z = this.interpolate(this.positions, spot.column, spot.row, spot.fx, spot.fy, 2) - this.interpolate(this.base, spot.column, spot.row, spot.fx, spot.fy, 2);
     return out;
   }
 }

@@ -121,6 +121,11 @@ h2 { font-size: 13px; font-weight: 600; margin: 0; }
 .search-results li button { width: 100%; text-align: left; display: flex; justify-content: space-between; align-items: center; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
 .search-results strong { font-size: 12px; display: block; }
 .search-results small { display: block; font-size: 10px; line-height: 1.5; color: var(--muted); margin-top: 4px; }
+.local-patches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+@media (max-width: 520px) { .local-patches { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.local-patches button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; min-height: 0; }
+.local-patches img { width: 100%; aspect-ratio: 1; object-fit: contain; background: #090909; border-radius: 3px; }
+.local-patches span { font-size: 9px; line-height: 1.3; text-align: center; }
 .text-patch-form { border-top: 1px solid var(--line); padding-top: 22px; margin-top: 22px; }
 .catalog-search > .segmented { margin-bottom: 14px; }
 .text-patch-form label, .share-output label, .seed-tools label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 10px; }

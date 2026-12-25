@@ -42,6 +42,25 @@ describe("cloth simulation", () => {
     expect(Math.hypot(left.x - right.x, left.y - right.y, left.z - right.z)).toBeLessThan(0.001);
   });
 
+  it("samples side nodes from their rest position even after the simulated depth crosses zero", () => {
+    const cloth = new Cloth();
+    for (let i = 0; i < 90; i++) cloth.advance(1 / 30);
+    const stride = cloth.columns + 1;
+    let crossed = 0;
+    for (let row = 4; row < 20; row++) {
+      for (const column of [12, 13, 14, 50, 51, 52]) {
+        const index = (row * stride + column) * 3;
+        if (cloth.base[index + 2] >= -0.02 || cloth.positions[index + 2] < 0) continue;
+        const delta = cloth.sample(cloth.base[index], cloth.base[index + 1], cloth.base[index + 2], { x: 0, y: 0, z: 0 });
+        expect(delta.x).toBeCloseTo(cloth.positions[index] - cloth.base[index], 5);
+        expect(delta.y).toBeCloseTo(cloth.positions[index + 1] - cloth.base[index + 1], 5);
+        expect(delta.z).toBeCloseTo(cloth.positions[index + 2] - cloth.base[index + 2], 5);
+        crossed++;
+      }
+    }
+    expect(crossed).toBeGreaterThan(0);
+  });
+
   it("resets reproducibly, bounds long frame gaps and rejects invalid time steps", () => {
     const cloth = new Cloth();
     const rest = cloth.positions.slice();

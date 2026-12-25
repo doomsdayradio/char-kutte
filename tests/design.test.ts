@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { deflateSync } from "fflate";
 import { assertHexLength, decodeDesign, encodeDesign, MAGIC } from "../src/lib/codec";
-import { DEFAULT_WEAR, type Design, designSchema, duplicateItem, EXTRA_TYPES, fitsSurface, MAX_HEX, type Patch, promoteMainPatch, ROCKER_PRESETS, type Item, upgradeDesign, validItemUpdate, withShape } from "../src/lib/design";
+import { DEFAULT_WEAR, type Design, designSchema, duplicateItem, EXTRA_TYPES, fitsSurface, footprint, imageUrl, MAX_HEX, type Patch, promoteMainPatch, ROCKER_PRESETS, type Item, upgradeDesign, validItemUpdate, withShape } from "../src/lib/design";
 import { CREW_NAMES, emptyDesign, generateDesign, rollDesign, ZONE_NAMES } from "../src/lib/seed";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -21,7 +21,7 @@ const SMALL_HEX = "4b5554544502000001246a5026d4458fbd0ec2300c84dfc5aca14af95932b
 describe("seed and hex contract", () => {
   it("creates empty denim drafts that stay empty when shared and preserve legacy designs", () => {
     const empty = emptyDesign("CAFE");
-    expect(empty).toEqual({ version: 3, seed: "cafe", material: "denim", wear: DEFAULT_WEAR, items: [] });
+    expect(empty).toEqual({ version: 4, seed: "cafe", material: "denim", wear: DEFAULT_WEAR, items: [] });
     expect(decodeDesign(encodeDesign(empty))).toEqual(empty);
     expect(() => emptyDesign("invalid")).toThrow();
     expect(decodeDesign("cafe").items.length).toBeGreaterThan(0);
@@ -157,19 +157,37 @@ describe("link version 3 and Doomsday characters", () => {
     const rocker = withShape({ ...patch, side: "back" }, "rocker-bottom")!;
     const design = { ...upgradeDesign(legacy), wear: 3, items: [rocker] };
     expect(decodeDesign(encodeDesign(design))).toEqual(design);
-    expect(encodeDesign(design).slice(10, 12)).toBe("03");
+    expect(encodeDesign(design).slice(10, 12)).toBe("04");
+    const version3 = { ...design, version: 3 as const };
+    expect(encodeDesign(version3).slice(10, 12)).toBe("03");
+    expect(decodeDesign(encodeDesign(version3))).toEqual(version3);
+  });
+
+  it("stores local patch images only from version 4", () => {
+    const legacy = generateDesign("abc");
+    const patch = legacy.items.find((item): item is Patch => item.kind === "patch" && !item.main)!;
+    const local = { ...patch, image: { provider: "local" as const, id: "astro" as const } };
+    expect(designSchema.safeParse({ ...upgradeDesign(legacy), version: 3, items: [local] }).success).toBe(false);
+    const design = { ...upgradeDesign(legacy), items: [local] };
+    expect(design.version).toBe(4);
+    expect(decodeDesign(encodeDesign(design))).toEqual(design);
+    expect(imageUrl(local.image)).toBe("/patches/astro.webp");
+    expect(designSchema.safeParse({ ...design, items: [{ ...local, image: { provider: "local", id: "unknown" } }] }).success).toBe(false);
+    const placed = { ...local, side: "front" as const, x: -0.53, y: 0, scale: 0.6, rotation: 0 };
+    expect(footprint(placed).y).toBeGreaterThan(footprint({ ...placed, image: undefined }).y);
+    expect(fitsSurface(placed)).toBe(true);
   });
 
   it("upgrades old designs on edit without changing their objects or a chosen wear", () => {
     const legacy = generateDesign("abc");
     const upgraded = upgradeDesign(legacy);
-    expect(upgraded).toEqual({ ...legacy, version: 3, wear: DEFAULT_WEAR });
+    expect(upgraded).toEqual({ ...legacy, version: 4, wear: DEFAULT_WEAR });
     expect(legacy.version).toBe(2);
     expect(upgradeDesign({ ...legacy, version: 2, wear: 3 } as Design).wear).toBe(3);
     const current = { ...upgraded, wear: 0 };
     expect(upgradeDesign(current)).toBe(current);
     const promoted = promoteMainPatch(legacy, legacy.items[0].id);
-    expect(promoted).toMatchObject({ version: 3, wear: DEFAULT_WEAR });
+    expect(promoted).toMatchObject({ version: 4, wear: DEFAULT_WEAR });
   });
 
   it("shapes patches into rockers that fit the vest and back into rectangles", () => {
@@ -215,7 +233,7 @@ describe("link version 3 and Doomsday characters", () => {
     expect(rollDesign(rng(7))).not.toEqual(rollDesign(rng(8)));
     for (let seed = 0; seed < 60; seed++) {
       const design = rollDesign(rng(seed));
-      expect(design.version).toBe(3);
+      expect(design.version).toBe(4);
       expect(design.wear).toBeGreaterThanOrEqual(1);
       expect(design.wear).toBeLessThanOrEqual(3);
       const rockers = design.items.filter((item): item is Patch => item.kind === "patch" && !!item.shape);

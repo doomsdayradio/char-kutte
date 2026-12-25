@@ -6,7 +6,7 @@ import { Component, useEffect, useEffectEvent, useMemo, useRef, useState, type R
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { designWear, imageUrl, surfacePoint, type Design, type Item, type Patch, type PatchShape, type Side } from "@/lib/design";
-import { grain, markDistance, PATCH_RATIO, patchEdge, patchPoint, ROCKER_RATIO, stitchLayout, textilePixels, wearMarks, wearPixels, weathering, type WearMark } from "@/lib/textile";
+import { grain, LOCAL_PATCH_RATIO, markDistance, PATCH_RATIO, patchEdge, patchPoint, ROCKER_RATIO, stitchLayout, textilePixels, wearMarks, wearPixels, weathering, type WearMark } from "@/lib/textile";
 import { garmentMesh, garmentThreads, surfaceTheta } from "@/lib/garment";
 import { checksum } from "@/lib/seed";
 import { useClothMotion, useReducedMotion } from "./cloth-motion";
@@ -19,7 +19,8 @@ type Props = {
   selected?: string;
   onSelect?: (id: string) => void;
   onPlace?: (x: number, y: number) => void;
-  onImageError?: (id: string) => void;
+  onImageError?: (id: string, source: string) => void;
+  onImageLoad?: (id: string, source: string) => void;
   onCapture?: (blob: Blob | null) => void;
 };
 
@@ -124,10 +125,10 @@ function fabricTexture(material: Design["material"]) {
   return { map: create(pixels.color, true), bumpMap: create(pixels.height), roughnessMap: create(pixels.roughness) };
 }
 
-function patchTexture(patch: Pick<Patch, "id" | "label" | "color" | "shape">, wear: number, image?: HTMLImageElement) {
+function patchTexture(patch: Pick<Patch, "id" | "label" | "color" | "shape">, wear: number, image?: HTMLImageElement, cover = false) {
   const rocker = patch.shape !== undefined;
   const width = rocker ? 1024 : 512;
-  const height = rocker ? 205 : 320;
+  const height = rocker ? 205 : cover ? 512 : 320;
   const canvas = document.createElement("canvas");
   canvas.width = width; canvas.height = height;
   const ctx = canvas.getContext("2d");
@@ -161,6 +162,12 @@ function patchTexture(patch: Pick<Patch, "id" | "label" | "color" | "shape">, we
     const size = Math.max(24, Math.min(124, Math.floor(124 * 940 / ctx.measureText(patch.label).width)));
     ctx.font = `bold ${size}px Georgia, serif`;
     ctx.fillText(patch.label, width / 2, height / 2 + size * 0.04, 940);
+  } else if (image && cover) {
+    // Local patch art is a finished square badge; fit it fully inside the square patch.
+    ctx.fillStyle = "#090909"; ctx.fillRect(16, 16, width - 32, height - 32);
+    const scale = Math.min((width - 28) / Math.max(1, image.naturalWidth), (height - 28) / Math.max(1, image.naturalHeight));
+    const imageWidth = image.naturalWidth * scale; const imageHeight = image.naturalHeight * scale;
+    ctx.drawImage(image, (width - imageWidth) / 2, (height - imageHeight) / 2, imageWidth, imageHeight);
   } else if (image) {
     ctx.fillStyle = "#171719"; ctx.fillRect(30, 30, 452, 220);
     const ratio = image.naturalHeight > 0 ? image.naturalWidth / image.naturalHeight : 1;
@@ -219,7 +226,12 @@ function patchTexture(patch: Pick<Patch, "id" | "label" | "color" | "shape">, we
   return texture;
 }
 
-type PatchForm = { scale: number; salt: number; turn: number; shape?: PatchShape };
+type PatchForm = { scale: number; salt: number; turn: number; shape?: PatchShape; local?: boolean };
+
+function patchRatio({ shape, local }: Pick<PatchForm, "shape" | "local">) {
+  if (shape) return ROCKER_RATIO;
+  return local ? LOCAL_PATCH_RATIO : PATCH_RATIO;
+}
 
 // Depth of the vest surface below a patch point, measured along the world horizontal of a rotated patch.
 function bend(x: number, y: number, turn: number) {
@@ -227,8 +239,8 @@ function bend(x: number, y: number, turn: number) {
   return -0.15 * across ** 2 - 0.03 * across ** 4;
 }
 
-function patchGeometry({ scale, salt, turn, shape }: PatchForm) {
-  const ratio = shape ? ROCKER_RATIO : PATCH_RATIO;
+function patchGeometry({ scale, salt, turn, shape, local }: PatchForm) {
+  const ratio = patchRatio({ shape, local });
   const geometry = shape ? new THREE.PlaneGeometry(1, ratio, 40, 4) : new THREE.PlaneGeometry(1, ratio, 14, 10);
   const position = geometry.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
@@ -242,9 +254,9 @@ function patchGeometry({ scale, salt, turn, shape }: PatchForm) {
   return geometry;
 }
 
-function PatchStitches({ scale, salt, turn, shape, color }: PatchForm & { color: string }) {
+function PatchStitches({ scale, salt, turn, shape, local, color }: PatchForm & { color: string }) {
   const mesh = useMemo(() => {
-    const stitches = stitchLayout(salt, shape ? ROCKER_RATIO : PATCH_RATIO);
+    const stitches = stitchLayout(salt, patchRatio({ shape, local }));
     const geometry = new THREE.OctahedronGeometry(1);
     const material = new THREE.MeshStandardMaterial({ color, roughness: 0.94 });
     const result = new THREE.InstancedMesh(geometry, material, stitches.length);
@@ -260,14 +272,14 @@ function PatchStitches({ scale, salt, turn, shape, color }: PatchForm & { color:
     });
     result.instanceMatrix.needsUpdate = true;
     return result;
-  }, [scale, salt, turn, shape, color]);
+  }, [scale, salt, turn, shape, local, color]);
   useEffect(() => () => { mesh.geometry.dispose(); (mesh.material as THREE.Material).dispose(); mesh.dispose(); }, [mesh]);
   return <primitive object={mesh} raycast={ignoreRaycast} />;
 }
 
-function PatchFibers({ scale, salt, turn, shape }: PatchForm) {
+function PatchFibers({ scale, salt, turn, shape, local }: PatchForm) {
   const geometry = useMemo(() => {
-    const ratio = shape ? ROCKER_RATIO : PATCH_RATIO;
+    const ratio = patchRatio({ shape, local });
     const half = ratio / 2;
     const positions: number[] = [];
     for (let edge = 0; edge < 4; edge++) {
@@ -287,14 +299,15 @@ function PatchFibers({ scale, salt, turn, shape }: PatchForm) {
     const result = new THREE.BufferGeometry();
     result.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     return result;
-  }, [scale, salt, turn, shape]);
+  }, [scale, salt, turn, shape, local]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <lineSegments geometry={geometry} raycast={ignoreRaycast}><lineBasicMaterial color="#8b8270" transparent opacity={0.4} /></lineSegments>;
 }
 
-function PatchMesh({ patch, selected, wear, onImageError }: { patch: Patch; selected: boolean; wear: number; onImageError?: Props["onImageError"] }) {
+function PatchMesh({ patch, selected, wear, onImageError, onImageLoad }: { patch: Patch; selected: boolean; wear: number; onImageError?: Props["onImageError"]; onImageLoad?: Props["onImageLoad"] }) {
   const { id, label, color, shape, scale } = patch;
   const source = patch.image && !shape ? imageUrl(patch.image) : undefined;
+  const cover = patch.image?.provider === "local" && !shape;
   const [loaded, setLoaded] = useState<{ source: string; image: HTMLImageElement }>();
   useEffect(() => {
     if (!source) return;
@@ -302,20 +315,20 @@ function PatchMesh({ patch, selected, wear, onImageError }: { patch: Patch; sele
     const image = new Image();
     image.crossOrigin = "anonymous";
     image.referrerPolicy = "no-referrer";
-    image.onload = () => { if (active) setLoaded({ source, image }); };
-    image.onerror = () => { if (active) onImageError?.(id); };
+    image.onload = () => { if (active) { setLoaded({ source, image }); onImageLoad?.(id, source); } };
+    image.onerror = () => { if (active) onImageError?.(id, source); };
     image.src = source;
     return () => { active = false; image.onload = image.onerror = null; };
-  }, [id, source, onImageError]);
+  }, [id, source, onImageError, onImageLoad]);
   const image = loaded && loaded.source === source ? loaded.image : undefined;
-  const texture = useMemo(() => patchTexture({ id, label, color, shape }, wear, image), [id, label, color, shape, wear, image]);
+  const texture = useMemo(() => patchTexture({ id, label, color, shape }, wear, image, cover), [id, label, color, shape, wear, image, cover]);
   const salt = useMemo(() => saltOf(id), [id]);
   const turn = patch.rotation * Math.PI / 180;
-  const geometry = useMemo(() => patchGeometry({ scale, salt, turn, shape }), [scale, salt, turn, shape]);
+  const geometry = useMemo(() => patchGeometry({ scale, salt, turn, shape, local: cover }), [scale, salt, turn, shape, cover]);
   const outline = useMemo(() => {
-    const plane = patchGeometry({ scale, salt, turn, shape });
+    const plane = patchGeometry({ scale, salt, turn, shape, local: cover });
     const edges = new THREE.EdgesGeometry(plane, 30); plane.dispose(); return edges;
-  }, [scale, salt, turn, shape]);
+  }, [scale, salt, turn, shape, cover]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   useEffect(() => () => outline.dispose(), [outline]);
   useEffect(() => () => texture.dispose(), [texture]);
@@ -324,8 +337,8 @@ function PatchMesh({ patch, selected, wear, onImageError }: { patch: Patch; sele
       <mesh geometry={geometry} castShadow receiveShadow>
         <meshStandardMaterial map={texture} side={THREE.DoubleSide} roughness={0.97} emissive={selected ? "#604727" : "#000000"} emissiveIntensity={0.35} />
       </mesh>
-      <PatchStitches scale={scale} salt={salt} turn={turn} shape={shape} color={color} />
-      <PatchFibers scale={scale} salt={salt} turn={turn} shape={shape} />
+      <PatchStitches scale={scale} salt={salt} turn={turn} shape={shape} local={cover} color={color} />
+      <PatchFibers scale={scale} salt={salt} turn={turn} shape={shape} local={cover} />
       {selected && <lineSegments geometry={outline} position={[0, 0, 0.008]} raycast={ignoreRaycast}><lineBasicMaterial color="#f0c887" /></lineSegments>}
     </group>
   );
@@ -526,7 +539,7 @@ function Garment(props: Props) {
             onClick={(event) => { if (props.onSelect && event.delta <= 5) { event.stopPropagation(); props.onSelect(item.id); } }}>
             <group rotation={[0, 0, item.rotation * Math.PI / 180]}>
               {item.kind === "patch"
-                ? <PatchMesh patch={item} selected={item.id === props.selected} wear={wear} onImageError={props.onImageError} />
+                ? <PatchMesh patch={item} selected={item.id === props.selected} wear={wear} onImageError={props.onImageError} onImageLoad={props.onImageLoad} />
                 : <Decoration item={item} selected={item.id === props.selected} wear={wear} />}
             </group>
           </group>

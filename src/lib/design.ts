@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LOCAL_PATCH_IDS, localPatchUrl } from "./local-patches";
 
 export const MAX_HEX = 8192;
 export const MAX_PATCHES = 32;
@@ -10,7 +11,7 @@ export type Side = "front" | "back";
 export const EXTRA_TYPES = ["stud", "star", "blade", "spike", "chain", "ring", "safety-pin", "lightning"] as const;
 export const ITEM_NAMES = { patch: "Patch", stud: "Niete", star: "Dreizack-Stern", blade: "Rasierklinge", spike: "Spike", chain: "Kette", ring: "Metallring", "safety-pin": "Sicherheitsnadel", lightning: "Blitz" };
 export const EXTRA_ICONS = { stud: "◆", star: "✦", blade: "▱", spike: "▲", chain: "⛓", ring: "○", "safety-pin": "♧", lightning: "ϟ" };
-export const CURRENT_VERSION = 3;
+export const CURRENT_VERSION = 4;
 export const WEAR_NAMES = ["Neu", "Getragen", "Vernarbt", "Ödland"] as const;
 export const DEFAULT_WEAR = 1;
 export const PATCH_SHAPES = ["rocker-top", "rocker-bottom"] as const;
@@ -23,6 +24,7 @@ export const ROCKER_PRESETS: Record<PatchShape, { x: number; y: number; scale: n
 export const imageSchema = z.discriminatedUnion("provider", [
   z.object({ provider: z.literal("tmdb"), path: z.string().regex(/^\/[a-zA-Z0-9_-]+\.jpg$/) }).strict(),
   z.object({ provider: z.literal("openlibrary"), id: z.number().int().positive().max(1000000000) }).strict(),
+  z.object({ provider: z.literal("local"), id: z.enum(LOCAL_PATCH_IDS) }).strict(),
 ]);
 export type PatchImage = z.infer<typeof imageSchema>;
 
@@ -59,7 +61,7 @@ export function footprint(item: Item) {
   const angle = item.rotation * Math.PI / 180;
   // A rocker is a bent band; these half extents enclose its arc including the band width.
   const w = item.scale * (isRocker(item) ? 0.545 : 0.5);
-  const h = item.scale * (isRocker(item) ? 0.16 : item.kind === "patch" ? 0.31 : 0.5);
+  const h = item.scale * (isRocker(item) ? 0.16 : item.kind === "patch" ? (item.image?.provider === "local" ? 0.5 : 0.31) : 0.5);
   return {
     x: Math.abs(Math.cos(angle)) * w + Math.abs(Math.sin(angle)) * h,
     y: Math.abs(Math.sin(angle)) * w + Math.abs(Math.cos(angle)) * h,
@@ -78,7 +80,7 @@ export function fitsSurface(item: Item): boolean {
 }
 
 export const designSchema = z.object({
-  version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   seed: z.string().regex(/^[0-9a-f]+$/).max(MAX_HEX),
   material: z.enum(["denim", "leather"]),
   wear: z.number().int().min(0).max(WEAR_NAMES.length - 1).optional(),
@@ -87,8 +89,11 @@ export const designSchema = z.object({
   if (design.version < 3 && (design.wear !== undefined || design.items.some((item) => item.kind === "patch" && item.shape))) {
     context.addIssue({ code: "custom", message: "Spuren und Schriftzüge gibt es erst ab Link-Version 3." });
   }
-  if (design.version === 3 && design.wear === undefined) {
-    context.addIssue({ code: "custom", path: ["wear"], message: "Version 3 braucht eine Angabe zu den Spuren." });
+  if (design.version >= 3 && design.wear === undefined) {
+    context.addIssue({ code: "custom", path: ["wear"], message: "Ab Version 3 braucht die Gestaltung eine Angabe zu den Spuren." });
+  }
+  if (design.version < 4 && design.items.some((item) => item.kind === "patch" && item.image?.provider === "local")) {
+    context.addIssue({ code: "custom", message: "Eigene Patch-Bilder gibt es erst ab Link-Version 4." });
   }
   if (design.items.filter((item) => item.kind === "patch").length > MAX_PATCHES) {
     context.addIssue({ code: "custom", message: `Höchstens ${MAX_PATCHES} Patches erlaubt.` });
@@ -175,9 +180,15 @@ export function promoteMainPatch(design: Design, id: string): Design {
 }
 
 export function imageUrl(image: PatchImage): string {
-  return image.provider === "tmdb"
-    ? `https://image.tmdb.org/t/p/w342${image.path}`
-    : `https://covers.openlibrary.org/b/id/${image.id}-M.jpg?default=false`;
+  switch (image.provider) {
+    case "tmdb": return `https://image.tmdb.org/t/p/w342${image.path}`;
+    case "openlibrary": return `https://covers.openlibrary.org/b/id/${image.id}-M.jpg?default=false`;
+    case "local": return localPatchUrl(image.id);
+    default: {
+      const exhaustive: never = image;
+      return exhaustive;
+    }
+  }
 }
 
 export function surfacePoint(x: number, y: number, side: Side) {
