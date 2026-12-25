@@ -10,7 +10,7 @@ button:hover { border-color: var(--accent); background: #262320; }
 button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: #29251e; }
 button:disabled, button:disabled:hover { opacity: .35; cursor: not-allowed; border-color: var(--line); background: transparent; }
 input:not([type="range"], [type="color"]), select, textarea { padding: 12px; width: 100%; background: #111113; min-height: 46px; }
-input::placeholder { color: #797975; }
+input::placeholder { color: #858580; }
 input[type="range"] { width: 100%; accent-color: var(--accent); min-height: 28px; }
 input[type="color"] { height: 40px; width: 60px; padding: 3px; }
 a { color: inherit; text-decoration: none; }
@@ -191,7 +191,7 @@ input:disabled { opacity: 0.4; cursor: not-allowed; }
   .wordmark { font-size: 30px; }
   .wordmark span { display: none; }
   .header-actions { gap: 6px; }
-  .header-actions .icon-button { min-width: 38px; width: 38px; padding: 0; font-size: 16px; }
+  .header-actions .icon-button { min-width: 44px; width: 44px; min-height: 44px; padding: 0; font-size: 16px; }
   .header-actions .share-button { padding: 10px 12px; }
   .workbench { position: relative; height: 64svh; min-height: 380px; }
   .workbench-heading { padding: 27px 25px 0; }

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { catalogResultSchema } from "../src/lib/catalog";
+import { allowCatalogRequest, clientAddress } from "../src/lib/catalog-limit";
 import { normalizeCatalog, searchCatalog } from "../src/lib/catalog-server";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
@@ -15,6 +16,15 @@ describe("catalog adapters", () => {
       .toMatchObject({ image: { provider: "openlibrary", id: 123 }, detail: "Frank Herbert" });
     expect(normalizeCatalog("book", { docs: [] })).toEqual([]);
     expect(() => normalizeCatalog("band", { error: "bad" })).toThrow();
+  });
+
+  it("limits catalog requests per client address", () => {
+    const request = new Request("http://kutte.test/api/catalog", { headers: { "x-forwarded-for": "203.0.113.8, 10.0.0.1" } });
+    expect(clientAddress(request)).toBe("203.0.113.8");
+    const ip = `limit-${Date.now()}`;
+    for (let i = 0; i < 30; i++) expect(allowCatalogRequest(ip, 1_000)).toBe(true);
+    expect(allowCatalogRequest(ip, 1_000)).toBe(false);
+    expect(allowCatalogRequest(ip, 61_001)).toBe(true);
   });
 
   it("rejects local patch images in catalog responses", () => {

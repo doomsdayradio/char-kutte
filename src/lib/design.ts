@@ -154,11 +154,14 @@ function shrinkingScales(start: number, floor: number) {
 export function maxFittingScale(item: Item): number {
   const cap = scaleCap(item);
   const floor = scaleFloor(item);
+  let best = 0;
   for (let scale = cap; scale >= floor - 1e-9; scale = Math.round((scale - 0.01) * 100) / 100) {
     const candidate = itemSchema.safeParse({ ...item, scale });
-    if (candidate.success && fitsSurface(candidate.data)) return scale;
+    if (candidate.success && fitsSurface(candidate.data)) { best = scale; break; }
   }
-  return Math.min(item.scale, cap);
+  // Links may store a finer scale than the slider grid; keep that value when it still fits.
+  if (fitsSurface(item) && item.scale > best) return item.scale;
+  return best || Math.min(item.scale, cap);
 }
 
 // Keep the old placement when it still fits; otherwise shrink, then nudge slightly like a rocker that cannot stay put.

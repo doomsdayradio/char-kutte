@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useReducedMotion } from "./cloth-motion";
 
 const AMBIENT = ["#b9855f", "#c99a72", "#d6ae86", "#e0c09b"];
 const SMOKE = ["#b84f18", "#d97824", "#e9a13a", "#f0bd64", "#cf6930"];
@@ -10,13 +11,13 @@ export default function DoomsdayBackdrop() {
   const stage = useRef<HTMLDivElement>(null);
   const smoke = useRef<HTMLDivElement>(null);
   const dust = useRef<HTMLCanvasElement>(null);
+  const still = useReducedMotion();
   // Floating dust and pointer-driven smoke, as on doomsday.radio. Both stand still for reduced motion.
   useEffect(() => {
     const host = stage.current;
     const canvas = dust.current;
     const context = canvas?.getContext("2d");
     if (!host || !canvas || !context) return;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let width = 1; let height = 1; let frame = 0; let last = 0;
     const resize = () => { width = canvas.width = host.clientWidth || 1; height = canvas.height = host.clientHeight || 1; };
     resize();
@@ -85,7 +86,7 @@ export default function DoomsdayBackdrop() {
       stopFluid = () => { cancel(); previous(); };
     }
     return () => { cancelAnimationFrame(frame); observer.disconnect(); stopFluid(); };
-  }, []);
+  }, [still]);
   return (
     <div className="backdrop" ref={stage} aria-hidden="true">
       <div className="backdrop-map" />

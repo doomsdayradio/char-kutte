@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { deflateSync } from "fflate";
 import { assertHexLength, decodeDesign, encodeDesign, MAGIC } from "../src/lib/codec";
 import { clothBindingKey } from "../src/lib/cloth-binding";
+import { fallbackCaptionCenter } from "../src/lib/patch-caption";
 import { DEFAULT_WEAR, type Design, designSchema, duplicateItem, EXTRA_TYPES, fitPatch, fitsSurface, footprint, imageUrl, MAX_HEX, maxFittingScale, type Patch, promoteMainPatch, ROCKER_PRESETS, type Item, upgradeDesign, validItemUpdate, withShape } from "../src/lib/design";
 import { CREW_NAMES, emptyDesign, generateDesign, rollDesign, ZONE_NAMES } from "../src/lib/seed";
 
@@ -193,6 +194,23 @@ describe("link version 3 and Doomsday characters", () => {
     expect(maxFittingScale(fitted)).toBeLessThan(0.85);
     expect(maxFittingScale(fitted)).toBeGreaterThanOrEqual(fitted.scale);
     expect(validItemUpdate(fitted, { scale: 0.85 })).toBeNull();
+    const offGrid = { ...fitted, scale: Math.round((fitted.scale + 0.005) * 1000) / 1000 };
+    if (fitsSurface(offGrid)) expect(maxFittingScale(offGrid)).toBeGreaterThanOrEqual(offGrid.scale);
+    expect(fallbackCaptionCenter(true)).toBe(256);
+    expect(fallbackCaptionCenter(false)).toBe(150);
+  });
+
+  it("promotes and demotes a square local patch without leaving the vest", () => {
+    const cafe = upgradeDesign(generateDesign("cafe"));
+    const top = cafe.items.find((item): item is Patch => item.id === "seed-front-0--1")!;
+    const fitted = fitPatch({ ...top, image: { provider: "local", id: "astro" } })!;
+    const design = { ...cafe, items: cafe.items.map((item) => item.id === fitted.id ? fitted : item) };
+    const promoted = promoteMainPatch(design, fitted.id);
+    const main = promoted.items.find((item): item is Patch => item.id === fitted.id)!;
+    expect(main).toMatchObject({ main: true, side: "back", x: 0, y: -0.15, rotation: 0, scale: 1.35, image: fitted.image });
+    expect(fitsSurface(main)).toBe(true);
+    const demoted = { ...main, main: false, scale: 0.62 };
+    expect(fitsSurface(demoted)).toBe(true);
   });
 
   it("keeps cloth bindings stable across label edits and updates them for placement", () => {
@@ -200,9 +218,8 @@ describe("link version 3 and Doomsday characters", () => {
     const patch = design.items.find((item): item is Patch => item.kind === "patch" && item.side === "front")!;
     const labeled = { ...design, items: design.items.map((item) => item.id === patch.id && item.kind === "patch" ? { ...item, label: "NEUER TEXT" } : item) };
     const moved = { ...design, items: design.items.map((item) => item.id === patch.id ? { ...item, y: item.y - 0.04 } : item) };
-    expect(clothBindingKey(labeled, patch.id)).toBe(clothBindingKey(design, patch.id));
-    expect(clothBindingKey(moved, patch.id)).not.toBe(clothBindingKey(design, patch.id));
-    expect(clothBindingKey(design, undefined)).not.toBe(clothBindingKey(design, patch.id));
+    expect(clothBindingKey(labeled)).toBe(clothBindingKey(design));
+    expect(clothBindingKey(moved)).not.toBe(clothBindingKey(design));
   });
 
   it("upgrades old designs on edit without changing their objects or a chosen wear", () => {

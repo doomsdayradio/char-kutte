@@ -9,7 +9,7 @@ function itemKey(item: Item) {
   return [item.id, item.kind, item.side, item.x, item.y, item.scale, item.rotation].join(":");
 }
 
-// Cloth bindings follow mesh identity and rest pose. Labels and catalog text do not move vertices.
-export function clothBindingKey(design: Design, selected?: string) {
-  return [design.material, designWear(design), design.seed, selected ?? "", design.items.map(itemKey).join("|")].join(";");
+// Cloth bindings follow mesh identity and rest pose. Labels, catalog text and selection outlines do not move the vest.
+export function clothBindingKey(design: Design) {
+  return [design.material, designWear(design), design.seed, design.items.map(itemKey).join("|")].join(";");
 }
