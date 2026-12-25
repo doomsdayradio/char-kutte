@@ -135,6 +135,55 @@ function fittedPatch(patch: Patch): Patch | null {
   return result.success && result.data.kind === "patch" && fitsSurface(result.data) ? result.data : null;
 }
 
+function scaleCap(item: Item) {
+  if (item.kind === "patch" && item.main) return 1.65;
+  if (isRocker(item)) return 1.65;
+  return 0.85;
+}
+
+function scaleFloor(item: Item) {
+  return item.kind === "patch" && item.main ? 0.9 : 0.12;
+}
+
+function shrinkingScales(start: number, floor: number) {
+  const scales = [start];
+  for (let scale = Math.round((start - 0.01) * 100) / 100; scale >= floor - 1e-9; scale = Math.round((scale - 0.01) * 100) / 100) scales.push(scale);
+  return scales;
+}
+
+export function maxFittingScale(item: Item): number {
+  const cap = scaleCap(item);
+  const floor = scaleFloor(item);
+  for (let scale = cap; scale >= floor - 1e-9; scale = Math.round((scale - 0.01) * 100) / 100) {
+    const candidate = itemSchema.safeParse({ ...item, scale });
+    if (candidate.success && fitsSurface(candidate.data)) return scale;
+  }
+  return Math.min(item.scale, cap);
+}
+
+// Keep the old placement when it still fits; otherwise shrink, then nudge slightly like a rocker that cannot stay put.
+export function fitPatch(patch: Patch): Patch | null {
+  const scales = shrinkingScales(Math.min(patch.scale, scaleCap(patch)), scaleFloor(patch));
+  for (const scale of scales) {
+    const candidate = fittedPatch({ ...patch, scale });
+    if (candidate) return candidate;
+  }
+  if (patch.main) return null;
+  const offsets: [number, number][] = [];
+  for (const step of [0.02, 0.04, 0.06, 0.08, 0.12, 0.16]) offsets.push([0, -step], [0, step], [step, 0], [-step, 0]);
+  for (const scale of scales) {
+    for (const [dx, dy] of offsets) {
+      const candidate = fittedPatch({
+        ...patch, scale,
+        x: Math.round((patch.x + dx) * 1000) / 1000,
+        y: Math.round((patch.y + dy) * 1000) / 1000,
+      });
+      if (candidate) return candidate;
+    }
+  }
+  return null;
+}
+
 export function withShape(patch: Patch, shape: PatchShape | undefined): Patch | null {
   if (patch.main && shape) return null;
   const next = shape ? { ...plainPatch(patch), shape } : plainPatch(patch);

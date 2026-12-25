@@ -5,8 +5,8 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } fro
 import Image from "next/image";
 import Link from "next/link";
 import { decodeDesign, encodeDesign } from "@/lib/codec";
-import { designSchema, designWear, duplicateItem, EXTRA_ICONS, EXTRA_TYPES, imageUrl, isRocker, ITEM_NAMES, MAX_EXTRAS, MAX_PATCHES, promoteMainPatch, upgradeDesign, validItemUpdate, WEAR_NAMES, withShape, type Design, type Item, type PatchShape, type Side } from "@/lib/design";
-import { LOCAL_PATCHES, localPatchUrl } from "@/lib/local-patches";
+import { designSchema, designWear, duplicateItem, EXTRA_ICONS, EXTRA_TYPES, fitPatch, imageUrl, isRocker, ITEM_NAMES, MAX_EXTRAS, MAX_PATCHES, maxFittingScale, promoteMainPatch, upgradeDesign, validItemUpdate, WEAR_NAMES, withShape, type Category, type Design, type Item, type Patch, type PatchShape, type Side } from "@/lib/design";
+import { LOCAL_PATCHES, localPatchThumbUrl } from "@/lib/local-patches";
 import type { CatalogItem } from "@/lib/catalog";
 import { emptyDesign, randomSeed, rollDesign } from "@/lib/seed";
 import CatalogSearch from "./catalog-search";
@@ -46,6 +46,7 @@ const GROUP_WINDOW_MS = 1200;
 const editClock = () => performance.now();
 type Timeline = { past: Design[]; future: Design[] };
 type Placement = Partial<Pick<Item, "x" | "y" | "scale" | "rotation" | "side">>;
+type MotifChoice = { id: string; category: Category; title: string; image?: Patch["image"] };
 
 function canonical(design: Design) {
   const parsed = designSchema.safeParse(upgradeDesign(design));
@@ -168,23 +169,27 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
     if (!next) { setNotice("Kein Platz für diese Form. Verschiebe oder verkleinere den Patch."); return; }
     commit(replaceItem(next));
   };
-  const add = (kind: Item["kind"], catalog?: CatalogItem) => {
+  const add = (kind: Item["kind"], catalog?: MotifChoice) => {
     if (kind === "patch" && patchTarget) {
       const target = design.items.find((item) => item.id === patchTarget);
       if (!target || target.kind !== "patch") { setNotice("Der Patch ist nicht mehr vorhanden."); return; }
-      const replacement: Item = { id: target.id, kind: "patch", side: target.side, x: target.x, y: target.y, scale: target.scale, rotation: target.rotation,
+      const replacement: Patch = { id: target.id, kind: "patch", side: target.side, x: target.x, y: target.y, scale: target.scale, rotation: target.rotation,
         main: target.main, color: target.color, category: catalog?.category ?? target.category, label: catalog?.title ?? label.trim(),
         ...(target.shape ? { shape: target.shape } : {}), ...(catalog ? { sourceId: catalog.id, image: catalog.image } : {}) };
-      if (!commit(replaceItem(replacement))) return;
+      const fitted = fitPatch(replacement);
+      if (!fitted) { setNotice("Kein Platz für dieses Motiv. Verschiebe oder verkleinere den Patch."); return; }
+      if (!commit(replaceItem(fitted))) return;
       setMotifDraft(null); setPatchTarget(null); setPopup(null); return;
     }
     if (kind === "patch" ? patchCount >= MAX_PATCHES : extraCount >= MAX_EXTRAS) {
       setNotice(kind === "patch" ? `Maximal ${MAX_PATCHES} Patches. Entferne zuerst einen Patch.` : `Maximal ${MAX_EXTRAS} Extras. Entferne zuerst ein Extra.`); return;
     }
     const common = { id: crypto.randomUUID(), side, x: side === "front" ? -0.53 : 0, y: 0, scale: kind === "patch" ? 0.6 : 0.22, rotation: 0 };
-    const item: Item = kind === "patch"
+    const created: Item = kind === "patch"
       ? { ...common, kind, category: catalog?.category ?? "band", label: catalog?.title ?? label.trim(), color: "#e6d5a4", ...(catalog ? { sourceId: catalog.id, image: catalog.image } : {}) }
       : { ...common, kind };
+    const item = created.kind === "patch" ? fitPatch(created) : created;
+    if (!item) { setNotice("Kein Platz für diesen Patch. Verschiebe oder verkleinere ein vorhandenes Objekt."); return; }
     if (!commit({ ...design, items: [...design.items, item] })) return;
     setSelectedId(item.id); setMotifDraft(null); setPlacing(true); setPopup(null); if (!catalog) setLabel("");
   };
@@ -238,6 +243,9 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
   const feedback = notice || urlError || (pendingMotif ? "Das Motiv ist noch nicht gespeichert. Ergänze oder kürze die Beschriftung." : "");
   const main = selected?.kind === "patch" && selected.main === true;
   const rocker = selected !== undefined && isRocker(selected);
+  const sizeMax = selected ? maxFittingScale(selected) : 0.85;
+  const localArtVisible = selected?.kind === "patch" && selected.image?.provider === "local" && !selected.shape
+    && !visibleImageErrors.some((entry) => entry.id === selected.id);
   const settings = selected && <div className="object-settings">
     {selected.kind === "patch" && <>
       <button className="change-motif" onClick={() => { setPatchTarget(selected.id); setLabel(selected.label); setNotice(""); setPopup("patch"); }}>Motiv ändern</button>
@@ -250,9 +258,9 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
     </>}
     <label>Horizontal<input aria-label="Horizontal" type="range" disabled={main} min="-0.96" max="0.96" step="0.01" value={selected.x} onChange={(event) => update({ x: Number(event.target.value) }, `x:${selected.id}`)} /></label>
     <label>Vertikal<input aria-label="Vertikal" type="range" min="-1.43" max="0.92" step="0.01" value={selected.y} onChange={(event) => update({ y: Number(event.target.value) }, `y:${selected.id}`)} /></label>
-    <label>Größe<input aria-label="Größe" type="range" min={main ? "0.9" : "0.12"} max={main || rocker ? "1.65" : "0.85"} step="0.01" value={selected.scale} onChange={(event) => update({ scale: Number(event.target.value) }, `scale:${selected.id}`)} /></label>
+    <label>Größe<input aria-label="Größe" type="range" min={main ? "0.9" : "0.12"} max={sizeMax} step="0.01" value={selected.scale} onChange={(event) => update({ scale: Number(event.target.value) }, `scale:${selected.id}`)} /></label>
     <label>Drehung <span>{selected.rotation}°</span><input aria-label="Drehung" type="range" disabled={main} min="-180" max="180" step="1" value={selected.rotation} onChange={(event) => update({ rotation: Number(event.target.value) }, `rotation:${selected.id}`)} /></label>
-    {selected.kind === "patch" && <label>Motiv<input aria-label="Patch-Motiv" value={motifDraft?.id === selected.id ? motifDraft.value : selected.label} maxLength={100}
+    {selected.kind === "patch" && !localArtVisible && <label>Motiv<input aria-label="Patch-Motiv" value={motifDraft?.id === selected.id ? motifDraft.value : selected.label} maxLength={100}
       aria-invalid={motifDraft?.id === selected.id && motifDraft.value.trim() !== selected.label}
       onChange={(event) => {
         setMotifDraft({ id: selected.id, value: event.target.value });
@@ -316,15 +324,18 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
       {popup && <Popup title={popup === "patch" && patchTarget ? "Motiv ändern" : popupTitles[popup]} onClose={() => setPopup(null)}>
         {popup === "edit" && settings}
         {popup === "patch" && <>
-          {!motifIsRocker && <div className="local-patches" aria-label="Eigene Patches">
+          {!motifIsRocker && <>
+            <h3 className="local-patches-heading">Eigene Patches</h3>
+            <div className="local-patches">
             {LOCAL_PATCHES.map((patch) => (
-              <button key={patch.id} type="button" aria-label={patch.label} onClick={() => add("patch", { id: patch.id, category: "band", title: patch.label, detail: "Eigener Patch", image: { provider: "local", id: patch.id } })}>
-                <Image src={localPatchUrl(patch.id)} alt="" width={120} height={120} unoptimized />
+              <button key={patch.id} type="button" aria-label={patch.label} onClick={() => add("patch", { id: patch.id, category: "band", title: patch.label, image: { provider: "local", id: patch.id } })}>
+                <Image src={localPatchThumbUrl(patch.id)} alt="" width={80} height={80} unoptimized />
                 <span>{patch.label}</span>
               </button>
             ))}
-          </div>}
-          {process.env.NEXT_PUBLIC_KUTTE_STATIC !== "1" && <CatalogSearch onAdd={(item) => add("patch", item)} />}
+            </div>
+          </>}
+          {process.env.NEXT_PUBLIC_KUTTE_STATIC !== "1" && <CatalogSearch onAdd={(item: CatalogItem) => add("patch", item)} />}
           <form className="text-patch-form" onSubmit={(event) => { event.preventDefault(); if (!label.trim()) { setNotice("Bitte gib einen Patch-Text ein."); return; } add("patch"); }}>
             <label htmlFor="patch-label" className="sr-only">Oder deine eigenen Worte</label>
             <div className="input-with-button"><input id="patch-label" value={label} maxLength={100} onChange={(event) => setLabel(event.target.value)} placeholder="Eigener Text …" /><button type="submit" aria-label={patchTarget ? "Patch-Motiv speichern" : "Text-Patch hinzufügen"}>{patchTarget ? "✓" : "＋"}</button></div>
@@ -332,7 +343,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
         </>}
         {popup === "deco" && <div className="extras-picker">{EXTRA_TYPES.map((kind) => <button key={kind} onClick={() => add(kind)}><span aria-hidden="true">{EXTRA_ICONS[kind]}</span>{ITEM_NAMES[kind]}</button>)}</div>}
         {popup === "help" && <div className="help-content">
-          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text, Katalogmotiv oder einen eigenen Patch. „＋ Patch“ bietet die eigenen Motive, die Katalogsuche und freien Text. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. „Drehen“ schaltet zurück zur Rotation. Regler ändern Größe und Drehung.</p>
+          <h3>Gestalten</h3><p>Ziehen dreht die Kutte. Ein Klick auf einen Patch öffnet seine Bearbeitung; „Motiv ändern“ ersetzt Text, Katalogmotiv oder einen eigenen Patch und passt Größe oder Lage an, wenn das neue Motiv sonst über den Stoff ragt. Bei einem sichtbaren eigenen Bild bleibt die Beschriftung im Hintergrund; das Feld „Motiv“ erscheint wieder, wenn das Bild fehlt. „＋ Patch“ bietet die eigenen Motive, die Katalogsuche und freien Text. „Verschieben“ aktivieren, dann auf den Stoff tippen oder ziehen. „Drehen“ schaltet zurück zur Rotation. Der Größenregler endet an der größten Größe, die an der aktuellen Stelle noch auf den Stoff passt.</p>
           <h3>Charakter</h3><p>Die Formen ⌒ und ⌣ machen aus einem Patch einen Schriftzug: oben deine Crew, unten deine Zone. „Spuren“ zeigt, was deine Kutte im Ödland erlebt hat. ⚄ würfelt einen ganzen Charakter.</p>
           <h3>Teilen</h3><p>Jede gültige Änderung steckt sofort im Hex-Code deiner URL. Kopiere die Adresse oder nutze „Teilen“. Kein Konto, keine Datenbank. Ein bereits kopierter Link bleibt sein eigener Stand; spätere Änderungen erzeugen einen neuen Code. „Bild speichern“ lädt deine Kutte als PNG.</p>
           <h3>Tasten</h3><p>Strg+Z rückgängig · Strg+Umschalt+Z wiederholen · Entf entfernt das gewählte Objekt, außer der Fokus liegt auf einem Regler, einer Liste oder einem Eingabefeld · Esc hebt die Auswahl auf · Pfeiltasten drehen die Kutte.</p>

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { catalogResultSchema } from "../src/lib/catalog";
 import { normalizeCatalog, searchCatalog } from "../src/lib/catalog-server";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
@@ -14,6 +15,15 @@ describe("catalog adapters", () => {
       .toMatchObject({ image: { provider: "openlibrary", id: 123 }, detail: "Frank Herbert" });
     expect(normalizeCatalog("book", { docs: [] })).toEqual([]);
     expect(() => normalizeCatalog("band", { error: "bad" })).toThrow();
+  });
+
+  it("rejects local patch images in catalog responses", () => {
+    expect(catalogResultSchema.safeParse({
+      items: [{ id: "astro", category: "band", title: "ASTRO", detail: "Eigener Patch", image: { provider: "local", id: "astro" } }],
+    }).success).toBe(false);
+    expect(catalogResultSchema.safeParse({
+      items: [{ id: "1", category: "film", title: "Alien", detail: "1979", image: { provider: "tmdb", path: "/alien.jpg" } }],
+    }).success).toBe(true);
   });
 
   it("reports missing configuration without fetching", async () => {
