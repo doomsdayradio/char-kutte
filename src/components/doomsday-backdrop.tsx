@@ -77,6 +77,8 @@ export default function DoomsdayBackdrop() {
         } catch {
           // Without WebGL the map, dust and stains still carry the backdrop.
         }
+      }).catch(() => {
+        // A failed chunk load leaves the map, dust and stains in place.
       });
       const cancel = () => { cancelled = true; };
       const previous = stopFluid;

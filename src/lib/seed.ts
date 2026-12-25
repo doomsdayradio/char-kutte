@@ -1,4 +1,4 @@
-import { type Category, type Design, DEFAULT_SEED, DEFAULT_WEAR, designSchema, EXTRA_TYPES, fitsSurface, type Item, ROCKER_PRESETS, type Side, WEAR_NAMES } from "./design";
+import { type Category, type Design, DEFAULT_SEED, DEFAULT_WEAR, designSchema, EXTRA_TYPES, fitsSurface, type Item, ROCKER_PRESETS, type Side } from "./design";
 
 const titles: Record<Category, readonly string[]> = {
   band: ["BLACK SABBATH", "IRON MAIDEN", "MOTÖRHEAD", "JUDAS PRIEST", "DIO", "GOJIRA", "SLAYER", "OPETH", "DEATH", "TOOL", "METALLICA", "BATHORY"],
@@ -25,7 +25,7 @@ export function checksum(bytes: Uint8Array): number {
 
 export function emptyDesign(seed = DEFAULT_SEED): Design {
   if (!/^[0-9a-f]+$/i.test(seed)) throw new Error("Ein Seed darf nur Hex-Zeichen enthalten.");
-  return { version: 3, seed: seed.toLowerCase(), material: "denim", wear: DEFAULT_WEAR, items: [] };
+  return { version: 4, seed: seed.toLowerCase(), material: "denim", wear: DEFAULT_WEAR, items: [] };
 }
 
 export function randomSeed(random: () => number = Math.random, length = 12): string {
@@ -60,7 +60,7 @@ export function rollDesign(random: () => number = Math.random): Design {
     const extra: Item = { id: `roll-extra-${count}`, kind: pick(kinds), ...slot, scale: Math.round((0.13 + random() * 0.05) * 100) / 100, rotation: Math.round(random() * 50 - 25) + 0 };
     if (fitsSurface(extra)) items.push(extra);
   }
-  return designSchema.parse({ version: 3, seed, material: random() < 0.55 ? "denim" : "leather", wear: 1 + Math.floor(random() * (WEAR_NAMES.length - 1)) % (WEAR_NAMES.length - 1), items });
+  return designSchema.parse({ version: 4, seed, material: random() < 0.55 ? "denim" : "leather", wear: 1 + Math.floor(random() * 3), items });
 }
 
 export function generateDesign(seed = DEFAULT_SEED, version: 1 | 2 = 2): Design {

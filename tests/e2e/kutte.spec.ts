@@ -118,6 +118,11 @@ test("touch rotation, image fallback and unavailable WebGL", async ({ browser })
   const canvas = page.locator(".kutte-renderer canvas");
   await expect(canvas).toHaveAttribute("aria-label", /Pfeiltasten/);
   await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toBeVisible();
+  await page.locator("#item-select").selectOption(patch.id);
+  await page.getByRole("button", { name: "Motiv ändern", exact: true }).click();
+  await page.getByLabel("Oder deine eigenen Worte").fill("OHNE BILD");
+  await page.getByRole("button", { name: "Patch-Motiv speichern" }).click();
+  await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
   await canvas.scrollIntoViewIfNeeded();
   const box = (await canvas.boundingBox())!;
   const before = await canvas.screenshot();

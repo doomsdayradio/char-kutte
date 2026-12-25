@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => { await page.emulateMedia({ reducedMotion: "
 test("wear and rocker shapes are stored in the live hex", async ({ page }) => {
   test.setTimeout(180000);
   await openEditor(page);
-  expect(design(page)).toMatchObject({ version: 3, wear: 1, items: [] });
+  expect(design(page)).toMatchObject({ version: 4, wear: 1, items: [] });
   await page.getByRole("slider", { name: "Spuren" }).fill("3");
   await expect.poll(() => design(page).wear).toBe(3);
   await expect(page.locator(".wear-setting")).toContainText("Ödland");
@@ -45,14 +45,14 @@ test("wear and rocker shapes are stored in the live hex", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Als Rücken-Hauptpatch setzen" })).toBeVisible();
 });
 
-test("older links stay byte-exact until the first edit stores version 3", async ({ page }) => {
+test("older links stay byte-exact until the first edit stores version 4", async ({ page }) => {
   test.setTimeout(180000);
   const legacy = generateDesign("cafe");
   await openEditor(page, encodeDesign(legacy));
   expect(hex(page)).toBe(encodeDesign(legacy));
   await expect(page.locator(".wear-setting")).toContainText("Getragen");
   await page.getByRole("slider", { name: "Spuren" }).fill("2");
-  await expect.poll(() => design(page).version).toBe(3);
+  await expect.poll(() => design(page).version).toBe(4);
   expect(design(page)).toMatchObject({ wear: 2, seed: legacy.seed, material: legacy.material });
   expect(design(page).items).toEqual(legacy.items);
 });
@@ -106,7 +106,7 @@ test("dice rolls a whole character that one undo takes back", async ({ page }) =
   await page.getByRole("button", { name: "Würfeln", exact: true }).click();
   await expect.poll(() => hex(page)).not.toBe(empty);
   const rolled = design(page);
-  expect(rolled.version).toBe(3);
+  expect(rolled.version).toBe(4);
   expect(rolled.wear).toBeGreaterThanOrEqual(1);
   const crew = rolled.items.find((item): item is Patch => item.kind === "patch" && item.shape === "rocker-top");
   const zone = rolled.items.find((item): item is Patch => item.kind === "patch" && item.shape === "rocker-bottom");

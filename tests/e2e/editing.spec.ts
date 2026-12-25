@@ -107,6 +107,29 @@ test("selected objects can be duplicated, deselected with Escape and removed wit
   await page.keyboard.press("Delete");
   await expect(page.locator("#item-select option")).toHaveCount(2);
   expect(decodeDesign(new URL(page.url()).hash.slice(1)).items.map((item) => item.id)).toEqual(["solo"]);
+  await page.locator("#item-select").selectOption("solo");
+  await page.getByRole("slider", { name: "Größe", exact: true }).focus();
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#item-select option")).toHaveCount(2);
+  expect(decodeDesign(new URL(page.url()).hash.slice(1)).items.map((item) => item.id)).toEqual(["solo"]);
+  await page.locator("#item-select").focus();
+  await page.keyboard.press("Backspace");
+  await expect(page.locator("#item-select")).toHaveValue("solo");
+});
+
+test("own patch art is stored as a version 4 local image", async ({ page }) => {
+  test.setTimeout(180000);
+  await page.goto("/editor");
+  await expect(page.locator(".kutte-renderer canvas")).toHaveAttribute("aria-label", /Pfeiltasten/);
+  await page.getByRole("button", { name: "Patch hinzufügen", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Patch", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "ASTRO", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => decodeDesign(new URL(page.url()).hash.slice(1))).toMatchObject({
+    version: 4,
+    items: [{ kind: "patch", label: "ASTRO", image: { provider: "local", id: "astro" } }],
+  });
+  await expect(page.getByText(/Bild\(er\) nicht verfügbar/)).toHaveCount(0);
 });
 
 test("new Kutten start empty and remain empty after reset, reload and sharing", async ({ page }) => {
@@ -125,7 +148,7 @@ test("new Kutten start empty and remain empty after reset, reload and sharing", 
   await page.getByRole("button", { name: "Leer starten", exact: true }).click();
   await expect(page.locator("#item-select option")).toHaveCount(1);
   expect(new URL(page.url()).hash.slice(1)).not.toBe(draftHex);
-  expect(decodeDesign(new URL(page.url()).hash.slice(1))).toMatchObject({ version: 3, items: [] });
+  expect(decodeDesign(new URL(page.url()).hash.slice(1))).toMatchObject({ version: 4, items: [] });
   await page.goBack();
   await expect(page.locator("#item-select option")).toHaveCount(2);
   expect(new URL(page.url()).hash.slice(1)).toBe(draftHex);
