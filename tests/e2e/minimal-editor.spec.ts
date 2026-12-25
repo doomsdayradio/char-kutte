@@ -33,6 +33,17 @@ test("minimal editor reveals help and editing tools on demand with keyboard-safe
   const helpIcon = (await page.getByRole("button", { name: "Hilfe öffnen" }).boundingBox())!;
   expect(helpIcon.width).toBeGreaterThanOrEqual(44);
   expect(helpIcon.height).toBeGreaterThanOrEqual(44);
+  await page.setViewportSize({ width: 320, height: 568 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const share = (await page.getByRole("button", { name: "DEINE KUTTE TEILEN" }).boundingBox())!;
+  expect(share.x).toBeGreaterThanOrEqual(0);
+  expect(share.x + share.width).toBeLessThanOrEqual(320);
+  await page.locator("#item-select").selectOption({ index: 1 });
+  await expect(page.getByRole("dialog", { name: "Bearbeiten", exact: true })).toBeVisible();
+  const slider = (await page.getByRole("slider", { name: "Größe", exact: true }).boundingBox())!;
+  expect(slider.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Popup schließen" }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: "Deko hinzufügen", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Deko", exact: true })).toBeVisible();
   const box = (await page.getByRole("dialog").boundingBox())!;

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { deflateSync } from "fflate";
 import { assertHexLength, decodeDesign, encodeDesign, MAGIC } from "../src/lib/codec";
 import { clothBindingKey } from "../src/lib/cloth-binding";
+import { fittingDistance } from "../src/lib/camera-fit";
 import { fallbackCaptionCenter } from "../src/lib/patch-caption";
 import { DEFAULT_WEAR, type Design, designSchema, duplicateItem, EXTRA_TYPES, fitPatch, fitsSurface, footprint, imageUrl, MAX_HEX, maxFittingScale, type Patch, promoteMainPatch, ROCKER_PRESETS, type Item, upgradeDesign, validItemUpdate, withShape } from "../src/lib/design";
 import { CREW_NAMES, emptyDesign, generateDesign, rollDesign, ZONE_NAMES } from "../src/lib/seed";
@@ -198,6 +199,8 @@ describe("link version 3 and Doomsday characters", () => {
     if (fitsSurface(offGrid)) expect(maxFittingScale(offGrid)).toBeGreaterThanOrEqual(offGrid.scale);
     expect(fallbackCaptionCenter(true)).toBe(256);
     expect(fallbackCaptionCenter(false)).toBe(150);
+    expect(fittingDistance(1200, 700)).toBe(Math.hypot(5.7, 0.15));
+    expect(fittingDistance(390, 844)).toBeGreaterThan(8);
   });
 
   it("promotes and demotes a square local patch without leaving the vest", () => {

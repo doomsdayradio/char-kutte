@@ -299,7 +299,7 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
       <section className="workbench">
         <div className="editor-canvas">
           <KutteScene design={design} side={side} placing={placing} selected={capturing ? undefined : selectedId} onSelect={(id) => {
-            select(id); if (window.matchMedia("(max-width: 700px)").matches) setPopup("edit");
+            select(id); if (window.matchMedia("(max-width: 700px), (max-height: 500px)").matches) setPopup("edit");
           }}
             onPlace={(x, y) => { if (selected) update({ x: main ? 0 : Number(x.toFixed(3)), y: Number(y.toFixed(3)) }, `place:${selected.id}`); }}
             onImageError={reportImageError} onImageLoad={reportImageLoad} onCapture={capturing ? saveImage : undefined} />
@@ -323,7 +323,10 @@ function Editor({ initial, sourceHash }: { initial: Design; sourceHash: string }
         </div>
         <section className="selection-section">
           <label htmlFor="item-select" className="sr-only">Objekt auswählen</label>
-          <select id="item-select" value={selectedId ?? ""} onChange={(event) => select(event.target.value)}>
+          <select id="item-select" value={selectedId ?? ""} onChange={(event) => {
+            select(event.target.value);
+            if (event.target.value && window.matchMedia("(max-width: 700px), (max-height: 500px)").matches) setPopup("edit");
+          }}>
             <option value="">Auswählen …</option>
             {design.items.map((item) => <option key={item.id} value={item.id}>{item.side === "front" ? "Vorne" : "Hinten"} · {itemName(item)}</option>)}
           </select>
