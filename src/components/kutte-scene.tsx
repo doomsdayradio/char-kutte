@@ -2,10 +2,11 @@
 
 import { Canvas, type ThreeEvent, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
-import { Component, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
+import { Component, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import * as THREE from "three";
 import { designWear, imageUrl, surfacePoint, type Design, type Item, type Patch, type PatchShape, type Side } from "@/lib/design";
+import { fittingDistance } from "@/lib/camera-fit";
 import { fallbackCaptionCenter } from "@/lib/patch-caption";
 import { grain, LOCAL_PATCH_RATIO, markDistance, PATCH_RATIO, patchEdge, patchPoint, ROCKER_RATIO, stitchLayout, textilePixels, wearMarks, wearPixels, weathering, type WearMark } from "@/lib/textile";
 import { garmentMesh, garmentThreads, surfaceTheta } from "@/lib/garment";
@@ -557,7 +558,14 @@ function Garment(props: Props) {
 
 function Controls({ side, placing }: Pick<Props, "side" | "placing">) {
   const controls = useRef<OrbitControlsImpl>(null);
-  const { camera, gl, invalidate } = useThree();
+  const { camera, gl, invalidate, size } = useThree();
+  const fit = fittingDistance(size.width, size.height);
+  const maxDistance = Math.max(8, fit + 1.5);
+  useLayoutEffect(() => {
+    camera.position.setLength(fit);
+    controls.current?.update();
+    invalidate();
+  }, [fit, camera, invalidate]);
   useEffect(() => {
     if (!side) return;
     const control = controls.current;
@@ -569,7 +577,7 @@ function Controls({ side, placing }: Pick<Props, "side" | "placing">) {
     control.update();
     control.enableDamping = damping;
     invalidate();
-  }, [side, placing, camera, invalidate]);
+  }, [side, placing, camera, invalidate, fit]);
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (!controls.current || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
@@ -586,7 +594,7 @@ function Controls({ side, placing }: Pick<Props, "side" | "placing">) {
     gl.domElement.addEventListener("keydown", keydown);
     return () => gl.domElement.removeEventListener("keydown", keydown);
   }, [gl, invalidate, placing]);
-  return <OrbitControls ref={controls} enableRotate={!placing} enablePan={false} enableZoom={!placing} minDistance={4.2} maxDistance={8} minPolarAngle={0.7} maxPolarAngle={2.2} rotateSpeed={0.65} enableDamping dampingFactor={0.12} />;
+  return <OrbitControls ref={controls} enableRotate={!placing} enablePan={false} enableZoom={!placing} minDistance={Math.min(4.2, fit)} maxDistance={maxDistance} minPolarAngle={0.7} maxPolarAngle={2.2} rotateSpeed={0.65} enableDamping dampingFactor={0.12} />;
 }
 
 // Renders one fresh frame and hands it out as a PNG. The backdrop is HTML, so a dusty one is painted behind the frame;
